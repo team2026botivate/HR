@@ -16,10 +16,12 @@ import {
   Menu,
   X,
   CheckCircle,
+  Briefcase,
 } from "lucide-react";
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Dashboard", path: "/" },
+  { icon: Briefcase, label: "Work", path: "/work" },
   { icon: Database, label: "Database", path: "/database" },
   {
     icon: FileText,
