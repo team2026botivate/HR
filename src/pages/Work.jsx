@@ -16,6 +16,9 @@ import {
   Check,
   ChevronDown,
   Share2,
+  LogOut,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import JobIndentModal from "../components/JobIndentModal";
 import {
@@ -26,6 +29,9 @@ import {
   HrReviewModal,
   DirectorScreeningModal,
   JoiningModal,
+  AcceptanceOfResignationModal,
+  HandoverProcessModal,
+  RelievingLetterModal,
 } from "../components/WorkModals";
 import Swal from "sweetalert2";
 
@@ -39,6 +45,7 @@ const DATA_SHEET =
   import.meta.env.VITE_JOB_DATA_SHEET ||
   "DATA";
 const DRIVE_FOLDER_ID = import.meta.env.VITE_DRIVE_FOLDER_ID || "";
+const LEAVING_SHEET = import.meta.env.VITE_LEAVING_SHEET || "Leaving";
 
 const stageColors = {
   "Create Job Desc": {
@@ -71,6 +78,41 @@ const stageColors = {
     text: "text-green-700",
     badge: "bg-green-100",
   },
+  Joining: {
+    bg: "bg-teal-50",
+    text: "text-teal-700",
+    badge: "bg-teal-100",
+  },
+  "Appointment Letter Status": {
+    bg: "bg-cyan-50",
+    text: "text-cyan-700",
+    badge: "bg-cyan-100",
+  },
+  "Date Of Evaluation": {
+    bg: "bg-sky-50",
+    text: "text-sky-700",
+    badge: "bg-sky-100",
+  },
+  "Confirmation Letter": {
+    bg: "bg-indigo-50",
+    text: "text-indigo-700",
+    badge: "bg-indigo-100",
+  },
+  "Acceptance Of Resignation": {
+    bg: "bg-rose-50",
+    text: "text-rose-700",
+    badge: "bg-rose-100",
+  },
+  "Handover Process": {
+    bg: "bg-amber-50",
+    text: "text-amber-700",
+    badge: "bg-amber-100",
+  },
+  "Relieving Letter": {
+    bg: "bg-emerald-50",
+    text: "text-emerald-700",
+    badge: "bg-emerald-100",
+  },
 };
 
 export default function WorkPage() {
@@ -82,9 +124,17 @@ export default function WorkPage() {
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterStage, setFilterStage] = useState("all");
+  const [sortDesc, setSortDesc] = useState(false); // descending toggle for sorting
   const [nextAvailableRow, setNextAvailableRow] = useState(-1);
   const [isSaving, setIsSaving] = useState(false);
-  const [viewMode, setViewMode] = useState("indents"); // "indents" | "candidates"
+  const [viewMode, setViewMode] = useState("indents"); // "indents" | "candidates" | "leaving"
+
+  // Leaving stages filter
+  const LEAVING_STAGES = [
+    "Acceptance Of Resignation",
+    "Handover Process",
+    "Relieving Letter",
+  ];
 
   // Split allRows into indents (IND) and candidates (EMP)
   const indents = allRows.filter((r) =>
@@ -93,6 +143,13 @@ export default function WorkPage() {
   const candidates = allRows.filter((r) =>
     r.uniqueNumber.toUpperCase().startsWith("EMP"),
   );
+
+  // Leaving employees: EMP entries in leaving stages
+
+  // reset sort when view mode changes so we always start ascending
+  useEffect(() => {
+    setSortDesc(false);
+  }, [viewMode]);
 
   // Update Status Modal state
   const [selectedIndentForUpdate, setSelectedIndentForUpdate] = useState(null);
@@ -149,6 +206,55 @@ export default function WorkPage() {
     remarks: "",
   };
   const [joiningForm, setJoiningForm] = useState(defaultJoiningForm);
+
+  // Leaving stage modals state
+  const [isAcceptanceModalOpen, setIsAcceptanceModalOpen] = useState(false);
+  const [isHandoverModalOpen, setIsHandoverModalOpen] = useState(false);
+  const [isRelievingModalOpen, setIsRelievingModalOpen] = useState(false);
+  const [selectedLeavingEmployee, setSelectedLeavingEmployee] = useState(null);
+
+  // map from emp id -> name fetched from leaving sheet
+  const [leavingNameMap, setLeavingNameMap] = useState({});
+
+  const leavingEmployees = allRows
+    .filter(
+      (r) =>
+        r.uniqueNumber.toUpperCase().startsWith("EMP") &&
+        LEAVING_STAGES.includes(r.stage),
+    )
+    .map((r) => ({
+      ...r,
+      employeeName: leavingNameMap[r.uniqueNumber] || "",
+    }));
+  // form defaults updated to match standalone pages
+  const defaultAcceptanceForm = {
+    reason: "",
+    resignationReceivedInMail: "No",
+    resignationAcceptanceFromHr: "No",
+    noticePeriod: "",
+  };
+  const defaultHandoverForm = {
+    assetsHandover: "Pending",
+    digitalAccessCancellation: "Pending",
+    removeBenefitEnrollment: "Pending",
+    undertakingForm: "Pending",
+  };
+  const defaultRelievingForm = { status: "No" };
+
+  const [acceptanceForm, setAcceptanceForm] = useState(defaultAcceptanceForm);
+  const [handoverForm, setHandoverForm] = useState(defaultHandoverForm);
+  const [relievingForm, setRelievingForm] = useState(defaultRelievingForm);
+
+  // Leaving Form Modal state
+  const [isLeavingFormOpen, setIsLeavingFormOpen] = useState(false);
+  const defaultLeavingForm = {
+    employeeId: "",
+    employeeName: "",
+    status: "",
+    resignationDate: "",
+    reasonOfLeaving: "",
+  };
+  const [leavingForm, setLeavingForm] = useState(defaultLeavingForm);
 
   // Map stages to their corresponding routes (Create Job Desc and Post Job handled with modals)
   const stageRoutes = {
@@ -261,6 +367,7 @@ export default function WorkPage() {
             id: row[0] ? String(row[0]).trim() : "",
             indentNumber: row[10] ? String(row[10]).trim() : "", // col[10] = Indent Number
             profileName: row[4] ? String(row[4]).trim() : "",
+            candidateName: row[3] ? String(row[3]).trim() : "",
             salaryRange: formatValue(row[5], true),
             experience: formatValue(row[6], true),
             preferredCandidate: row[7] ? String(row[7]).trim() : "",
@@ -276,9 +383,26 @@ export default function WorkPage() {
     } catch (err) {
       console.error("Error fetching indents:", err);
       setError("Connection error. Please check your App URL.");
-    } finally {
-      setIsLoading(false);
     }
+
+    // also grab names from leaving sheet so we can show them in the leaving view
+    try {
+      const leaveRes = await fetch(`${APP_URL}?sheet=${LEAVING_SHEET}`);
+      const leaveJson = await leaveRes.json();
+      if (leaveJson.success && Array.isArray(leaveJson.data)) {
+        const map = {};
+        leaveJson.data.slice(1).forEach((row) => {
+          const id = row[1] ? String(row[1]).trim() : "";
+          const name = row[2] ? String(row[2]).trim() : "";
+          if (id) map[id] = name;
+        });
+        setLeavingNameMap(map);
+      }
+    } catch (e) {
+      console.error("Error fetching leaving sheet for names:", e);
+    }
+
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -447,6 +571,27 @@ export default function WorkPage() {
       setSelectedCandidateForJoining(indent);
       setJoiningForm(defaultJoiningForm);
       setIsJoiningModalOpen(true);
+      return;
+    }
+
+    if (stage === "Acceptance Of Resignation") {
+      setSelectedLeavingEmployee(indent);
+      setAcceptanceForm(defaultAcceptanceForm);
+      setIsAcceptanceModalOpen(true);
+      return;
+    }
+
+    if (stage === "Handover Process") {
+      setSelectedLeavingEmployee(indent);
+      setHandoverForm(defaultHandoverForm);
+      setIsHandoverModalOpen(true);
+      return;
+    }
+
+    if (stage === "Relieving Letter") {
+      setSelectedLeavingEmployee(indent);
+      setRelievingForm(defaultRelievingForm);
+      setIsRelievingModalOpen(true);
       return;
     }
 
@@ -729,6 +874,136 @@ export default function WorkPage() {
         icon: "error",
         title: "Submission Failed",
         text: err.message || "Failed to submit. Please try again.",
+        confirmButtonColor: "#ef4444",
+      });
+    }
+  };
+
+  const handleLeavingFormChange = async (e) => {
+    const { name, value } = e.target;
+    if (name === "employeeId") {
+      // Set the ID immediately; fetch name from Candidate Master
+      setLeavingForm((prev) => ({
+        ...prev,
+        employeeId: value,
+        employeeName: "Loading…",
+      }));
+      if (!value) {
+        setLeavingForm((prev) => ({ ...prev, employeeName: "" }));
+        return;
+      }
+      try {
+        const res = await fetch(`${APP_URL}?sheet=${CANDIDATE_MASTER_SHEET}`);
+        const data = await res.json();
+        if (data.success && Array.isArray(data.data)) {
+          let empName = "";
+          // Candidate Master: data starts row 7 (index 6), col[1]=Candidate ID, col[3]=Name
+          for (let i = 6; i < data.data.length; i++) {
+            const row = data.data[i];
+            if (row && String(row[1] || "").trim() === value) {
+              empName = String(row[3] || "").trim();
+              break;
+            }
+          }
+          setLeavingForm((prev) => ({
+            ...prev,
+            employeeName: empName || "Not found in Candidate Master",
+          }));
+        }
+      } catch (err) {
+        console.error("Error fetching Candidate Master:", err);
+        setLeavingForm((prev) => ({
+          ...prev,
+          employeeName: "Error fetching name",
+        }));
+      }
+    } else {
+      setLeavingForm((prev) => ({ ...prev, [name]: value }));
+    }
+  };
+
+  const handleSubmitLeaving = async () => {
+    if (!leavingForm.employeeId) {
+      Swal.fire({
+        icon: "warning",
+        title: "Missing Employee",
+        text: "Please select an employee.",
+        confirmButtonColor: "#6366f1",
+      });
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const now = new Date();
+      const datePart = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()}`;
+      const timePart = now.toLocaleTimeString("en-GB", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      });
+      const ts = `${datePart} ${timePart}`;
+
+      // Fetch Leaving sheet to find the next empty row (data starts row 7 = index 6)
+      const leavingRes = await fetch(`${APP_URL}?sheet=${LEAVING_SHEET}`);
+      const leavingData = await leavingRes.json();
+      if (!leavingData.success)
+        throw new Error("Failed to fetch Leaving sheet");
+
+      const leavingRows = leavingData.data;
+      let targetRow = leavingRows.length + 1; // default: append
+      for (let i = 6; i < leavingRows.length; i++) {
+        const row = leavingRows[i];
+        if (!row || !row[1] || String(row[1]).trim() === "") {
+          targetRow = i + 1; // 1-based sheet row
+          break;
+        }
+      }
+
+      // Leaving sheet columns: A=Timestamp, B=Employee ID, C=Employee Name, D=Resignation Date, E=Status, F=Reason Of Leaving
+      const rowData = [
+        ts,
+        leavingForm.employeeId,
+        leavingForm.employeeName,
+        leavingForm.resignationDate,
+        leavingForm.status,
+        leavingForm.reasonOfLeaving,
+      ];
+
+      const res = await fetch(APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          action: "update",
+          sheetName: LEAVING_SHEET,
+          rowIndex: targetRow,
+          rowData: JSON.stringify(rowData),
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) console.warn("Leaving sheet update error:", json);
+
+      setIsLeavingFormOpen(false);
+      setLeavingForm(defaultLeavingForm);
+      setIsSaving(false);
+      fetchIndents();
+
+      Swal.fire({
+        icon: "success",
+        title: "Leaving Initiated!",
+        text: `${leavingForm.employeeName} (${leavingForm.employeeId})`,
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+      });
+    } catch (err) {
+      console.error("Error submitting Leaving:", err);
+      setIsSaving(false);
+      Swal.fire({
+        icon: "error",
+        title: "Submission Failed",
+        text: err.message || "Failed to submit.",
         confirmButtonColor: "#ef4444",
       });
     }
@@ -1216,6 +1491,161 @@ export default function WorkPage() {
     }
   };
 
+  // Submit handlers for leaving stage modals
+  const handleSubmitAcceptance = async () => {
+    setIsSaving(true);
+    try {
+      const now = new Date();
+      const ts = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}`;
+      // push reason and other fields into the data sheet row; maintain same column count as before
+      const dataRow = [
+        ts,
+        selectedLeavingEmployee.uniqueNumber,
+        "Acceptance Of Resignation",
+        "", // no status field now
+        acceptanceForm.reason,
+        acceptanceForm.resignationReceivedInMail,
+        acceptanceForm.resignationAcceptanceFromHr,
+        acceptanceForm.noticePeriod,
+        "", // remarks column reserved for consistency
+      ];
+      const res = await fetch(APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          action: "insert",
+          sheetName: DATA_SHEET,
+          rowData: JSON.stringify(dataRow),
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) console.warn("DATA insert error:", json);
+      setIsAcceptanceModalOpen(false);
+      setIsSaving(false);
+      fetchIndents();
+      Swal.fire({
+        icon: "success",
+        title: "Acceptance Recorded!",
+        text: `${selectedLeavingEmployee.employeeName || selectedLeavingEmployee.profileName}`,
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+      });
+    } catch (err) {
+      console.error(err);
+      setIsSaving(false);
+      Swal.fire({
+        icon: "error",
+        title: "Submission Failed",
+        text: err.message,
+        confirmButtonColor: "#ef4444",
+      });
+    }
+  };
+
+  const handleSubmitHandover = async () => {
+    setIsSaving(true);
+    try {
+      const now = new Date();
+      const ts = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}`;
+      const dataRow = [
+        ts,
+        selectedLeavingEmployee.uniqueNumber,
+        "Handover Process",
+        handoverForm.assetsHandover,
+        handoverForm.digitalAccessCancellation,
+        handoverForm.removeBenefitEnrollment,
+        handoverForm.undertakingForm,
+        "", // remarks placeholder
+        "",
+      ];
+      const res = await fetch(APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          action: "insert",
+          sheetName: DATA_SHEET,
+          rowData: JSON.stringify(dataRow),
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) console.warn("DATA insert error:", json);
+      setIsHandoverModalOpen(false);
+      setIsSaving(false);
+      fetchIndents();
+      Swal.fire({
+        icon: "success",
+        title: "Handover Updated!",
+        text: `${selectedLeavingEmployee.employeeName || selectedLeavingEmployee.profileName}`,
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+      });
+    } catch (err) {
+      console.error(err);
+      setIsSaving(false);
+      Swal.fire({
+        icon: "error",
+        title: "Submission Failed",
+        text: err.message,
+        confirmButtonColor: "#ef4444",
+      });
+    }
+  };
+
+  const handleSubmitRelieving = async () => {
+    setIsSaving(true);
+    try {
+      const now = new Date();
+      const ts = `${now.getMonth() + 1}/${now.getDate()}/${now.getFullYear()} ${now.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}`;
+      const dataRow = [
+        ts,
+        selectedLeavingEmployee.uniqueNumber,
+        "Relieving Letter",
+        relievingForm.status,
+        "",
+        "",
+        "",
+        "",
+        "",
+      ];
+      const res = await fetch(APP_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          action: "insert",
+          sheetName: DATA_SHEET,
+          rowData: JSON.stringify(dataRow),
+        }),
+      });
+      const json = await res.json();
+      if (!json.success) console.warn("DATA insert error:", json);
+      setIsRelievingModalOpen(false);
+      setIsSaving(false);
+      fetchIndents();
+      Swal.fire({
+        icon: "success",
+        title: "Relieving Letter Issued!",
+        text: `${selectedLeavingEmployee.employeeName || selectedLeavingEmployee.profileName}`,
+        toast: true,
+        position: "top-end",
+        showConfirmButton: false,
+        timer: 3000,
+      });
+    } catch (err) {
+      console.error(err);
+      setIsSaving(false);
+      Swal.fire({
+        icon: "error",
+        title: "Submission Failed",
+        text: err.message,
+        confirmButtonColor: "#ef4444",
+      });
+    }
+  };
+
   const filteredIndents = indents.filter((indent) => {
     const matchesSearch =
       indent.profileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -1234,8 +1664,31 @@ export default function WorkPage() {
     return matchesSearch && matchesFilter;
   });
 
+  const filteredLeaving = leavingEmployees.filter((r) => {
+    const matchesSearch =
+      r.uniqueNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      r.profileName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (r.employeeName || "").toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesFilter = filterStage === "all" || r.stage === filterStage;
+    return matchesSearch && matchesFilter;
+  });
+
   const activeList =
-    viewMode === "indents" ? filteredIndents : filteredCandidates;
+    viewMode === "indents"
+      ? filteredIndents
+      : viewMode === "candidates"
+        ? filteredCandidates
+        : filteredLeaving;
+
+  // sort active list according to current mode
+  const sortKey = viewMode === "indents" ? "indentNumber" : "uniqueNumber";
+  const sortedActiveList = [...activeList].sort((a, b) => {
+    const va = String(a[sortKey] || "");
+    const vb = String(b[sortKey] || "");
+    // numeric-aware comparison
+    const cmp = va.localeCompare(vb, undefined, { numeric: true });
+    return sortDesc ? -cmp : cmp;
+  });
 
   const getStageIcon = (stage) => {
     if (stage === "Offer Stage") return <CheckCircle size={16} />;
@@ -1243,12 +1696,18 @@ export default function WorkPage() {
     return <Clock size={16} />;
   };
 
-  const uniqueStages = [
-    "all",
-    ...new Set(
-      (viewMode === "indents" ? indents : candidates).map((i) => i.stage),
-    ),
-  ];
+  const uniqueStages =
+    viewMode === "leaving"
+      ? [
+          "all",
+          ...new Set(leavingEmployees.map((r) => r.stage).filter(Boolean)),
+        ]
+      : [
+          "all",
+          ...new Set(
+            (viewMode === "indents" ? indents : candidates).map((i) => i.stage),
+          ),
+        ];
 
   return (
     <div className="flex flex-col h-full space-y-6">
@@ -1297,6 +1756,16 @@ export default function WorkPage() {
 
           <div className="hidden w-px h-8 mx-1 bg-slate-200 md:block"></div>
 
+          <button
+            onClick={() => setSortDesc((d) => !d)}
+            className="flex items-center gap-1 px-3 py-2 transition-colors bg-slate-100 rounded-xl text-slate-600 hover:bg-slate-200"
+          >
+            {sortDesc ? <ArrowDown size={16} /> : <ArrowUp size={16} />}
+            <span className="text-sm">
+              {viewMode === "indents" ? "Indent" : "Code"}
+            </span>
+          </button>
+
           {/* Toggle pill */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
             <button
@@ -1327,6 +1796,20 @@ export default function WorkPage() {
             >
               Candidates
             </button>
+            <button
+              onClick={() => {
+                setViewMode("leaving");
+                setFilterStage("all");
+                setSearchQuery("");
+              }}
+              className={`px-4 py-2 text-sm font-semibold rounded-lg transition-all ${
+                viewMode === "leaving"
+                  ? "bg-white text-rose-600 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              Leaving
+            </button>
           </div>
 
           <div className="hidden w-px h-8 mx-1 bg-slate-200 md:block"></div>
@@ -1354,6 +1837,19 @@ export default function WorkPage() {
               <span>New Indent</span>
             </button>
           )}
+          <button
+            onClick={() => {
+              setLeavingForm(defaultLeavingForm);
+              setIsLeavingFormOpen(true);
+            }}
+            className="flex-1 md:flex-none flex items-center justify-center gap-2 px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white font-medium rounded-xl shadow-lg shadow-rose-200 transition-all group"
+          >
+            <LogOut
+              size={20}
+              className="transition-transform group-hover:-translate-x-0.5"
+            />
+            <span>Leaving Form</span>
+          </button>
         </div>
       </header>
 
@@ -1380,7 +1876,7 @@ export default function WorkPage() {
           </button>
         </div>
       ) : allRows.length > 0 ? (
-        activeList.length > 0 ? (
+        sortedActiveList.length > 0 ? (
           <div className="flex-1 overflow-hidden">
             {/* Desktop Table View */}
             <div className="hidden h-full overflow-auto bg-white border shadow-sm md:block rounded-2xl border-slate-100">
@@ -1401,7 +1897,7 @@ export default function WorkPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredIndents.map((indent, idx) => {
+                    {sortedActiveList.map((indent, idx) => {
                       const stageColor =
                         stageColors[indent.stage] ||
                         stageColors["Create Job Desc"];
@@ -1473,7 +1969,7 @@ export default function WorkPage() {
                     })}
                   </tbody>
                 </table>
-              ) : (
+              ) : viewMode === "candidates" ? (
                 /* ── CANDIDATES TABLE ── */
                 <table className="w-full text-left border-collapse min-w-350">
                   <thead>
@@ -1489,7 +1985,7 @@ export default function WorkPage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredCandidates.map((cand, idx) => {
+                    {sortedActiveList.map((cand, idx) => {
                       const stageColor =
                         stageColors[cand.stage] ||
                         stageColors["Create Job Desc"];
@@ -1556,13 +2052,75 @@ export default function WorkPage() {
                     })}
                   </tbody>
                 </table>
+              ) : (
+                /* ── LEAVING TABLE ── */
+                <table className="w-full text-left border-collapse min-w-350">
+                  <thead>
+                    <tr className="text-xs font-semibold tracking-wider uppercase border-b bg-slate-50 border-slate-100 text-slate-500">
+                      <th className="px-4 py-4">Employee ID</th>
+                      <th className="px-4 py-4">Employee Name</th>
+                      <th className="px-4 py-4">Job Profile</th>
+                      <th className="px-4 py-4">Current Stage</th>
+                      <th className="px-4 py-4">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {sortedActiveList.map((rec, idx) => {
+                      const stageColor =
+                        stageColors[rec.stage] ||
+                        stageColors["Create Job Desc"];
+                      return (
+                        <tr
+                          key={`${rec.uniqueNumber}-${idx}`}
+                          className="transition-colors hover:bg-slate-50/50"
+                        >
+                          <td className="px-4 py-4 font-mono text-sm font-bold text-rose-600 whitespace-nowrap">
+                            {rec.uniqueNumber}
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap">
+                            <div className="font-medium text-slate-900">
+                              {rec.employeeName || "—"}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4 whitespace-nowrap">
+                            <div className="font-semibold text-slate-900">
+                              {rec.profileName || "—"}
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <div className="flex items-center gap-2">
+                              <div
+                                className={`p-1.5 rounded-lg ${stageColor.badge}`}
+                              >
+                                {getStageIcon(rec.stage)}
+                              </div>
+                              <span
+                                className={`font-semibold text-sm ${stageColor.text}`}
+                              >
+                                {rec.stage}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-4 py-4">
+                            <button
+                              onClick={() => handleUpdateIndent(rec)}
+                              className="inline-flex items-center gap-2 px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 font-medium text-xs rounded-lg transition-all"
+                            >
+                              <Edit2 size={14} /> Update
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               )}
             </div>
 
             {/* Mobile Card View */}
             <div className="h-full pb-4 space-y-4 overflow-y-auto md:hidden">
               {viewMode === "indents"
-                ? filteredIndents.map((indent, idx) => {
+                ? sortedActiveList.map((indent, idx) => {
                     const stageColor =
                       stageColors[indent.stage] ||
                       stageColors["Create Job Desc"];
@@ -1644,79 +2202,119 @@ export default function WorkPage() {
                       </div>
                     );
                   })
-                : filteredCandidates.map((cand, idx) => {
-                    const stageColor =
-                      stageColors[cand.stage] || stageColors["Create Job Desc"];
-                    return (
-                      <div
-                        key={`${cand.id}-${idx}`}
-                        className="p-5 space-y-4 bg-white border shadow-sm rounded-2xl border-slate-100"
-                      >
-                        <div className="flex items-start justify-between">
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">
-                                {cand.uniqueNumber}
+                : viewMode === "candidates"
+                  ? sortedActiveList.map((cand, idx) => {
+                      const stageColor =
+                        stageColors[cand.stage] ||
+                        stageColors["Create Job Desc"];
+                      return (
+                        <div
+                          key={`${cand.id}-${idx}`}
+                          className="p-5 space-y-4 bg-white border shadow-sm rounded-2xl border-slate-100"
+                        >
+                          <div className="flex items-start justify-between">
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <p className="text-[10px] font-bold text-emerald-600 uppercase tracking-widest">
+                                  {cand.uniqueNumber}
+                                </p>
+                              </div>
+                              <h3 className="text-lg font-bold text-slate-900">
+                                {cand.profileName}
+                              </h3>
+                            </div>
+                            <div
+                              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ${stageColor.badge}`}
+                            >
+                              {getStageIcon(cand.stage)}
+                              <span
+                                className={`text-[10px] font-bold uppercase tracking-wider ${stageColor.text}`}
+                              >
+                                {cand.stage}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="grid grid-cols-2 gap-4 pt-2">
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                Req. Experience
+                              </p>
+                              <p className="text-sm font-semibold text-slate-700">
+                                {cand.experience || "—"}
                               </p>
                             </div>
-                            <h3 className="text-lg font-bold text-slate-900">
-                              {cand.profileName}
-                            </h3>
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                Salary Range
+                              </p>
+                              <p className="text-sm font-semibold text-slate-700">
+                                {cand.salaryRange || "—"}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                Gender
+                              </p>
+                              <p className="text-sm font-semibold capitalize text-slate-700">
+                                {cand.gender || "—"}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                Preferred
+                              </p>
+                              <p className="text-sm font-semibold capitalize text-slate-700">
+                                {cand.preferredCandidate || "—"}
+                              </p>
+                            </div>
                           </div>
-                          <div
-                            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ${stageColor.badge}`}
+                          <button
+                            onClick={() => handleUpdateIndent(cand)}
+                            className="flex items-center justify-center w-full gap-2 px-3 py-2 text-xs font-medium transition-all rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600"
                           >
-                            {getStageIcon(cand.stage)}
-                            <span
-                              className={`text-[10px] font-bold uppercase tracking-wider ${stageColor.text}`}
-                            >
-                              {cand.stage}
-                            </span>
-                          </div>
+                            <Edit2 size={14} /> Update
+                          </button>
                         </div>
-                        <div className="grid grid-cols-2 gap-4 pt-2">
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              Req. Experience
-                            </p>
-                            <p className="text-sm font-semibold text-slate-700">
-                              {cand.experience || "—"}
-                            </p>
-                          </div>
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              Salary Range
-                            </p>
-                            <p className="text-sm font-semibold text-slate-700">
-                              {cand.salaryRange || "—"}
-                            </p>
-                          </div>
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              Gender
-                            </p>
-                            <p className="text-sm font-semibold capitalize text-slate-700">
-                              {cand.gender || "—"}
-                            </p>
-                          </div>
-                          <div className="space-y-1">
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                              Preferred
-                            </p>
-                            <p className="text-sm font-semibold capitalize text-slate-700">
-                              {cand.preferredCandidate || "—"}
-                            </p>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => handleUpdateIndent(cand)}
-                          className="flex items-center justify-center w-full gap-2 px-3 py-2 text-xs font-medium transition-all rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-600"
+                      );
+                    })
+                  : sortedActiveList.map((rec, idx) => {
+                      const stageColor =
+                        stageColors[rec.stage] ||
+                        stageColors["Create Job Desc"];
+                      return (
+                        <div
+                          key={`${rec.uniqueNumber}-${idx}`}
+                          className="p-5 space-y-4 bg-white border shadow-sm rounded-2xl border-slate-100"
                         >
-                          <Edit2 size={14} /> Update
-                        </button>
-                      </div>
-                    );
-                  })}
+                          <div className="flex items-start justify-between">
+                            <div className="space-y-1">
+                              <p className="text-[10px] font-bold text-rose-600 uppercase tracking-widest">
+                                {rec.uniqueNumber}
+                              </p>
+                              <h3 className="text-lg font-bold text-slate-900">
+                                {rec.profileName || "—"}
+                              </h3>
+                            </div>
+                            <div
+                              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg ${stageColor.badge}`}
+                            >
+                              {getStageIcon(rec.stage)}
+                              <span
+                                className={`text-[10px] font-bold uppercase tracking-wider ${stageColor.text}`}
+                              >
+                                {rec.stage}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            onClick={() => handleUpdateIndent(rec)}
+                            className="flex items-center justify-center w-full gap-2 px-3 py-2 text-xs font-medium transition-all rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600"
+                          >
+                            <Edit2 size={14} /> Update
+                          </button>
+                        </div>
+                      );
+                    })}
             </div>
           </div>
         ) : (
@@ -1728,8 +2326,13 @@ export default function WorkPage() {
               No Matching Results
             </h3>
             <p className="max-w-xs mb-6 text-center">
-              No {viewMode === "indents" ? "indents" : "candidates"} found
-              matching your search or filter criteria.
+              No{" "}
+              {viewMode === "indents"
+                ? "indents"
+                : viewMode === "candidates"
+                  ? "candidates"
+                  : "leaving records"}{" "}
+              found matching your search or filter criteria.
             </p>
             <button
               onClick={() => {
@@ -1750,7 +2353,9 @@ export default function WorkPage() {
           <h3 className="mb-1 text-lg font-semibold text-slate-700">
             {viewMode === "indents"
               ? "No Indents Found"
-              : "No Candidates Found"}
+              : viewMode === "candidates"
+                ? "No Candidates Found"
+                : "No Leaving Records Found"}
           </h3>
           <p className="max-w-xs mb-6 text-center">
             {viewMode === "indents"
@@ -1857,6 +2462,224 @@ export default function WorkPage() {
           onFormChange={handleJoiningFormChange}
           onSave={handleSubmitJoining}
         />
+      )}
+
+      {/* Leaving Stage Modals */}
+      {isAcceptanceModalOpen && selectedLeavingEmployee && (
+        <AcceptanceOfResignationModal
+          candidate={selectedLeavingEmployee}
+          formData={acceptanceForm}
+          isSaving={isSaving}
+          onClose={() => {
+            setIsAcceptanceModalOpen(false);
+            setSelectedLeavingEmployee(null);
+          }}
+          onFormChange={(e) =>
+            setAcceptanceForm((prev) => ({
+              ...prev,
+              [e.target.name]: e.target.value,
+            }))
+          }
+          onSave={handleSubmitAcceptance}
+        />
+      )}
+      {isHandoverModalOpen && selectedLeavingEmployee && (
+        <HandoverProcessModal
+          candidate={selectedLeavingEmployee}
+          formData={handoverForm}
+          isSaving={isSaving}
+          onClose={() => {
+            setIsHandoverModalOpen(false);
+            setSelectedLeavingEmployee(null);
+          }}
+          onFormChange={(e) =>
+            setHandoverForm((prev) => ({
+              ...prev,
+              [e.target.name]: e.target.value,
+            }))
+          }
+          onSave={handleSubmitHandover}
+        />
+      )}
+      {isRelievingModalOpen && selectedLeavingEmployee && (
+        <RelievingLetterModal
+          candidate={selectedLeavingEmployee}
+          formData={relievingForm}
+          isSaving={isSaving}
+          onClose={() => {
+            setIsRelievingModalOpen(false);
+            setSelectedLeavingEmployee(null);
+          }}
+          onFormChange={(e) =>
+            setRelievingForm((prev) => ({
+              ...prev,
+              [e.target.name]: e.target.value,
+            }))
+          }
+          onSave={handleSubmitRelieving}
+        />
+      )}
+
+      {/* Leaving Form Modal */}
+      {isLeavingFormOpen && (
+        <div className="fixed inset-0 flex items-center justify-center p-4 z-100">
+          <div
+            className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] transition-opacity"
+            onClick={() => setIsLeavingFormOpen(false)}
+          />
+          <div className="relative w-full max-w-lg overflow-hidden duration-300 bg-white shadow-2xl rounded-2xl animate-in fade-in zoom-in">
+            {/* Header */}
+            <div className="flex items-center justify-between px-8 pt-8 pb-4 border-b border-slate-100">
+              <div className="flex items-center gap-4">
+                <div className="p-3 text-rose-600 bg-rose-50 rounded-xl">
+                  <LogOut size={24} />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight text-slate-900">
+                    Leaving Form
+                  </h2>
+                  <p className="text-sm font-medium text-slate-500">
+                    Initiate employee leaving process
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsLeavingFormOpen(false)}
+                className="p-2 transition-colors rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-8 space-y-6 overflow-y-auto max-h-[70vh]">
+              {/* Employee ID Dropdown */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+                  Employee ID *
+                </label>
+                <div className="relative">
+                  <select
+                    name="employeeId"
+                    value={leavingForm.employeeId}
+                    onChange={handleLeavingFormChange}
+                    className="w-full px-4 py-3 font-semibold transition-all border outline-none appearance-none cursor-pointer bg-slate-50 border-slate-200 rounded-xl focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500 text-slate-700"
+                  >
+                    <option value="">Select Employee</option>
+                    {candidates.map((c) => (
+                      <option key={c.uniqueNumber} value={c.uniqueNumber}>
+                        {c.uniqueNumber} — {c.candidateName || c.profileName}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={16}
+                    className="absolute -translate-y-1/2 pointer-events-none right-4 top-1/2 text-slate-400"
+                  />
+                </div>
+              </div>
+
+              {/* Employee Name (auto-filled, read-only) */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+                  Employee Name
+                </label>
+                <input
+                  type="text"
+                  value={leavingForm.employeeName}
+                  readOnly
+                  className="w-full px-4 py-3 font-semibold border cursor-not-allowed bg-slate-100 border-slate-200 rounded-xl text-slate-700"
+                  placeholder="Auto-filled from selection"
+                />
+              </div>
+
+              <div className="h-px bg-slate-100" />
+
+              {/* Status Dropdown */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+                  Status *
+                </label>
+                <div className="relative">
+                  <select
+                    name="status"
+                    value={leavingForm.status}
+                    onChange={handleLeavingFormChange}
+                    className="w-full px-4 py-3 font-semibold transition-all border outline-none appearance-none cursor-pointer bg-slate-50 border-slate-200 rounded-xl focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500 text-slate-700"
+                  >
+                    <option value="">Select Status</option>
+                    <option value="Accepted">Accepted</option>
+                    <option value="Rejected">Rejected</option>
+                    <option value="Pending">Pending</option>
+                  </select>
+                  <ChevronDown
+                    size={16}
+                    className="absolute -translate-y-1/2 pointer-events-none right-4 top-1/2 text-slate-400"
+                  />
+                </div>
+              </div>
+
+              {/* Resignation / Leaving Date */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+                  Resignation / Leaving Date *
+                </label>
+                <input
+                  type="date"
+                  name="resignationDate"
+                  value={leavingForm.resignationDate}
+                  onChange={handleLeavingFormChange}
+                  className="w-full px-4 py-3 font-semibold transition-all border outline-none bg-slate-50 border-slate-200 rounded-xl focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500 text-slate-700"
+                />
+              </div>
+
+              {/* Reason of Leaving */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+                  Reason of Leaving
+                </label>
+                <textarea
+                  name="reasonOfLeaving"
+                  value={leavingForm.reasonOfLeaving}
+                  onChange={handleLeavingFormChange}
+                  rows={3}
+                  placeholder="e.g. Better opportunity, Personal reasons…"
+                  className="w-full px-4 py-3 font-semibold transition-all border outline-none resize-none bg-slate-50 border-slate-200 rounded-xl focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500 text-slate-700 placeholder:text-slate-300"
+                />
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex gap-4 px-8 py-5 border-t bg-slate-50 border-slate-100">
+              <button
+                onClick={() => setIsLeavingFormOpen(false)}
+                disabled={isSaving}
+                className="flex-1 py-3.5 rounded-2xl border border-slate-200 text-slate-600 font-bold hover:bg-white transition-all active:scale-[0.98] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmitLeaving}
+                disabled={isSaving || !leavingForm.employeeId}
+                className="flex-2 py-3.5 px-6 bg-rose-600 hover:bg-rose-700 text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-rose-100 active:scale-[0.98]"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    <span className="tracking-wide">Submitting...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={18} strokeWidth={3} />
+                    <span className="tracking-wide text-[15px]">
+                      Submit Leaving
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

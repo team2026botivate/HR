@@ -12,7 +12,39 @@ import {
   ClipboardCheck,
   ShieldCheck,
   UserCheck,
+  UserMinus,
+  ClipboardList,
+  FileCheck,
+  FileText,
 } from "lucide-react";
+
+// simple select wrapper reused in a few modals
+function SelectOption({ label, name, value, options, onChange }) {
+  return (
+    <div className="space-y-2">
+      <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+        {label}
+      </label>
+      <div className="relative group">
+        <select
+          name={name}
+          value={value}
+          onChange={onChange}
+          className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-4 focus:ring-indigo-500/5 focus:border-indigo-500 outline-none transition-all font-semibold text-slate-700 appearance-none hover:bg-white hover:border-slate-300"
+        >
+          {options.map((opt) => (
+            <option key={opt} value={opt}>
+              {opt}
+            </option>
+          ))}
+        </select>
+        <div className="absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 group-hover:text-slate-600 transition-colors">
+          <ChevronDown size={16} />
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function UpdatePostStatusModal({
   indent,
@@ -1127,6 +1159,363 @@ export function JoiningModal({
             )}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────
+// Acceptance Of Resignation Modal
+// ────────────────────────────────────────────────
+export function AcceptanceOfResignationModal({
+  candidate,
+  formData,
+  isSaving,
+  onClose,
+  onFormChange,
+  onSave,
+}) {
+  return (
+    <div className="fixed inset-0 flex items-center justify-center p-4 z-[100]">
+      <div
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <div className="relative w-full max-w-lg overflow-hidden bg-white shadow-2xl rounded-2xl">
+        <div className="flex items-center justify-between px-8 pt-8 pb-4">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+              <FileText size={24} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                Resignation Details
+              </h2>
+              <p className="text-sm text-slate-500 font-medium">
+                Capture details for{" "}
+                {candidate?.employeeName || candidate?.profileName}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave();
+          }}
+          className="p-8 space-y-6"
+        >
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1">
+              Reason for Resignation
+            </label>
+            <textarea
+              value={formData.reason}
+              onChange={onFormChange}
+              name="reason"
+              rows="3"
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all font-medium text-slate-700 placeholder:text-slate-400 resize-none"
+              placeholder="Enter reason..."
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1">
+                Received In Mail
+              </label>
+              <select
+                name="resignationReceivedInMail"
+                value={formData.resignationReceivedInMail}
+                onChange={onFormChange}
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all font-bold text-slate-700"
+              >
+                <option value="No">No</option>
+                <option value="Yes">Yes</option>
+              </select>
+            </div>
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1">
+                Accepted by HR
+              </label>
+              <select
+                name="resignationAcceptanceFromHr"
+                value={formData.resignationAcceptanceFromHr}
+                onChange={onFormChange}
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all font-bold text-slate-700"
+              >
+                <option value="No">No</option>
+                <option value="Yes">Yes</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1">
+              Notice Period (Days)
+            </label>
+            <input
+              type="number"
+              name="noticePeriod"
+              placeholder="e.g. 15"
+              value={formData.noticePeriod}
+              onChange={onFormChange}
+              className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all font-bold text-slate-700 placeholder:text-slate-300"
+              required
+              min="0"
+            />
+            <p className="text-[11px] text-slate-400 font-medium px-1 leading-relaxed">
+              The <span className="text-indigo-600">Notice Period</span> will be
+              used to calculate the final Relieving Date.
+            </p>
+          </div>
+
+          <div className="pt-2 flex gap-4">
+            <button
+              type="button"
+              onClick={onClose}
+              className="flex-1 py-4 px-6 rounded-2xl border border-slate-200 text-slate-600 font-bold hover:bg-slate-50 transition-all active:scale-[0.98]"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="flex-2 py-4 px-6 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-indigo-100 active:scale-[0.98]"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  <span className="tracking-wide">Saving...</span>
+                </>
+              ) : (
+                <>
+                  <Check size={18} strokeWidth={3} />
+                  <span className="tracking-wide text-[15px]">Save</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────
+// Handover Process Modal
+// ────────────────────────────────────────────────
+export function HandoverProcessModal({
+  candidate,
+  formData,
+  isSaving,
+  onClose,
+  onFormChange,
+  onSave,
+}) {
+  return (
+    <div className="fixed inset-0 flex items-center justify-center p-4 z-[100]">
+      <div
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <div className="relative bg-white w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-300">
+        {/* Header */}
+        <div className="px-8 pt-8 pb-4 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+              <ClipboardCheck size={24} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                Handover Clearance
+              </h2>
+              <p className="text-sm text-slate-500 font-medium">
+                Process for {candidate?.employeeName || candidate?.profileName}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave();
+          }}
+          className="p-8"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+            <SelectOption
+              label="Assets Handover"
+              name="assetsHandover"
+              value={formData.assetsHandover}
+              options={["Yes", "No"]}
+              onChange={onFormChange}
+            />
+            <SelectOption
+              label="Digital Access Recall"
+              name="digitalAccessCancellation"
+              value={formData.digitalAccessCancellation}
+              options={["Yes", "No"]}
+              onChange={onFormChange}
+            />
+            <SelectOption
+              label="Benefit Enrollment"
+              name="removeBenefitEnrollment"
+              value={formData.removeBenefitEnrollment}
+              options={["Yes", "No"]}
+              onChange={onFormChange}
+            />
+            <SelectOption
+              label="Undertaking Form"
+              name="undertakingForm"
+              value={formData.undertakingForm}
+              options={["Yes", "No"]}
+              onChange={onFormChange}
+            />
+          </div>
+
+          <div className="mt-10">
+            <button
+              type="submit"
+              disabled={isSaving}
+              className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-indigo-100 active:scale-[0.98]"
+            >
+              {isSaving ? (
+                <>
+                  <Loader2 size={18} className="animate-spin" />
+                  <span className="tracking-wide">Saving Clearance...</span>
+                </>
+              ) : (
+                <>
+                  <Check size={18} strokeWidth={3} />
+                  <span className="tracking-wide text-[15px]">Save</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+// ────────────────────────────────────────────────
+// Relieving Letter Modal
+// ────────────────────────────────────────────────
+export function RelievingLetterModal({
+  candidate,
+  formData,
+  isSaving,
+  onClose,
+  onFormChange,
+  onSave,
+}) {
+  const options = [
+    { val: "Yes", label: "Issued", color: "bg-emerald-500 text-white" },
+    { val: "No", label: "Pending", color: "bg-slate-100 text-slate-700" },
+  ];
+  return (
+    <div className="fixed inset-0 flex items-center justify-center p-4 z-[100]">
+      <div
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]"
+        onClick={onClose}
+      />
+      <div className="relative bg-white w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in duration-300">
+        {/* Header */}
+        <div className="px-8 pt-8 pb-4 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <div className="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+              <FileCheck size={24} />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                Relieving Letter
+              </h2>
+              <p className="text-sm text-slate-500 font-medium">
+                Process for {candidate?.employeeName || candidate?.profileName}
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-400 hover:text-slate-600"
+          >
+            <X size={20} />
+          </button>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave();
+          }}
+          className="p-8"
+        >
+          <div className="space-y-6">
+            <div className="space-y-2">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-[0.15em] block ml-1 mb-1">
+                Has relieving letter been issued?
+              </label>
+              <div className="flex gap-2">
+                {options.map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() =>
+                      onFormChange({
+                        target: { name: "status", value: opt.val },
+                      })
+                    }
+                    className={`flex-1 py-3 rounded-xl font-bold text-sm transition-all duration-200 ${
+                      formData.status === opt.val
+                        ? `${opt.color} border -translate-y-px`
+                        : "text-slate-500 hover:text-slate-700"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-2xl font-bold transition-all flex items-center justify-center gap-2 disabled:opacity-50 shadow-lg shadow-indigo-100 active:scale-[0.98]"
+              >
+                {isSaving ? (
+                  <>
+                    <Loader2 size={18} className="animate-spin" />
+                    <span className="tracking-wide">Updating...</span>
+                  </>
+                ) : (
+                  <>
+                    <Check size={18} strokeWidth={3} />
+                    <span className="tracking-wide text-[15px]">
+                      Update Status
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
   );
